@@ -1,14 +1,65 @@
+# Application de supervision : 3 conteneurs (base, backend, frontend)
+# + un automate simulé facultatif (profil "simulation").
+
 services:
+
+  # ---------- 1. La base de données ----------
   db:
     image: mariadb:11
     container_name: supervision-db
     restart: unless-stopped
-    env_file: .env
-    ports:
-      - "3306:3306"
+    env_file: .env                 # mots de passe lus dans le fichier .env (jamais dans le code)
     volumes:
-      - db_data:/var/lib/mysql
-      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - db_data:/var/lib/mysql                                # les données survivent aux redémarrages
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql    # création des tables (1re fois seulement)
+    ports:
+      # Accessible uniquement depuis CE PC (127.0.0.1), plus depuis le réseau.
+      # Le backend, lui, atteint la base par le réseau interne de Docker.
+      - "127.0.0.1:3306:3306"
+    healthcheck:
+      # "La base répond-elle ?" On teste par le réseau (127.0.0.1), donc seulement
+      # quand MariaDB est vraiment prête (après la création des tables).
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # ---------- 2. Le backend (API + collecte Modbus) ----------
+  backend:
+    build: ./backend
+    image: supervision-backend
+    container_name: supervision-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: db                  # dans Docker, la base s'appelle "db" (nom du service ci-dessus)
+    depends_on:
+      db:
+        condition: service_healthy # on ne démarre qu'une fois la base prête
+    ports:
+      - "3000:3000"                # l'API est joignable depuis le réseau
+
+  # ---------- 3. Le frontend (Nginx) ----------
+  frontend:
+    build: ./frontend
+    container_name: supervision-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"                  # la page est joignable sur http://<ip-du-pc>:8080
+
+  # ---------- Facultatif : l'automate simulé ----------
+  # Lancé seulement avec : docker compose --profile simulation up -d
+  # Il partage le réseau du backend : dans l'appli, l'IP 127.0.0.1 désigne donc bien le simulateur.
+  simulator:
+    image: supervision-backend
+    container_name: supervision-simulator
+    command: ["node", "simulator/plc-simulator.js"]
+    network_mode: "service:backend"
+    depends_on:
+      - backend
+    profiles: ["simulation"]
 
 volumes:
   db_data:
