@@ -5,176 +5,245 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Supervision process - UniLaSalle Amiens</title>
 
-  <!-- Polices : Bricolage Grotesque (titres et gros chiffres) et IBM Plex Sans (texte).
-       Si le PC n'a pas internet, le navigateur utilisera sa police par défaut : rien ne casse. -->
+  <!-- Polices : Bricolage Grotesque (titres et valeurs) et IBM Plex Sans (texte courant).
+       Sans connexion internet, le navigateur utilise une police système de remplacement. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
 
-  <!-- Notre feuille de style (les couleurs et la mise en page) -->
+  <!-- Feuille de style de l'application -->
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
-  <!-- ============ BANDEAU DU HAUT ============ -->
-  <header class="bandeau">
-    <div class="marque">
-      <span class="marque-titre">Supervision process</span>
-      <span class="marque-ecole">UniLaSalle Amiens</span>
-    </div>
-    <!-- Indique si le backend répond (rempli par app.js) -->
-    <div class="statut" id="statut" role="status">Connexion au backend...</div>
-  </header>
+  <!-- =================================================================
+       ÉCRAN DE CONNEXION : affiché tant que l'utilisateur n'est pas authentifié
+       ================================================================= -->
+  <main class="connexion" id="ecran-connexion" hidden>
+    <form class="badge" id="form-connexion">
+      <!-- Ruban rayé jaune / marine : élément d'identité visuelle -->
+      <div class="bande-securite"></div>
+      <div class="badge-corps">
+        <h1>Poste de supervision</h1>
+        <p class="badge-ecole">UniLaSalle Amiens</p>
 
-  <main class="page">
-
-    <!-- ============ COLONNE DE GAUCHE : LES VARIABLES ============ -->
-    <aside class="feuille" aria-labelledby="titre-variables">
-      <div class="feuille-entete">
-        <h2 id="titre-variables">Variables surveillées</h2>
-        <button type="button" class="bouton bouton-signal" id="btn-nouvelle">Ajouter</button>
-      </div>
-
-      <!-- Les deux onglets : automates réels / simulation.
-           Le tri se fait selon l'IP : 127.x.x.x ou localhost = simulation. -->
-      <div class="onglets" role="tablist" aria-label="Source des variables">
-        <button type="button" class="onglet actif" id="onglet-reel" role="tab" aria-selected="true">
-          Automate réel <span class="compte" id="compte-reel">0</span>
-        </button>
-        <button type="button" class="onglet" id="onglet-simulation" role="tab" aria-selected="false">
-          Simulation <span class="compte" id="compte-simulation">0</span>
-        </button>
-      </div>
-
-      <!-- Formulaire d'ajout / de modification : caché tant qu'on ne clique pas sur "Ajouter" ou "Modifier" -->
-      <form id="formulaire" class="formulaire" hidden>
-        <h3 id="formulaire-titre">Nouvelle variable</h3>
-
-        <!-- Champ caché : contient l'id quand on modifie, reste vide quand on ajoute -->
-        <input type="hidden" id="champ-id">
-
-        <label>Nom
-          <input id="champ-nom" required placeholder="Température four">
+        <label>Identifiant
+          <input id="connexion-id" autocomplete="username" required>
         </label>
-        <label>Adresse IP de l'automate
-          <input id="champ-ip" required placeholder="192.168.1.10">
+        <label>Mot de passe
+          <input id="connexion-mdp" type="password" autocomplete="current-password" required>
         </label>
-        <div class="deux-colonnes">
-          <label>Registre à lire
-            <input id="champ-registre" type="number" min="0" required placeholder="100">
-          </label>
-          <label>Fréquence (secondes)
-            <input id="champ-frequence" type="number" min="1" value="5" required>
-          </label>
-        </div>
-        <div class="deux-colonnes">
-          <label>Diviseur
-            <input id="champ-diviseur" type="number" min="0.001" step="any" value="1" required>
-          </label>
-          <label>Unité affichée
-            <input id="champ-unite" maxlength="20" placeholder="°C">
-          </label>
-        </div>
 
-        <!-- Réglages techniques Modbus : repliés par défaut, on les ouvre si besoin -->
-        <details class="avance" id="formulaire-avance">
-          <summary>Réglages Modbus</summary>
-          <div class="deux-colonnes">
-            <label>Type d'objet Modbus
-              <select id="champ-type">
-                <option value="holding">Registre de maintien (%MW)</option>
-                <option value="input">Registre d'entrée (%IW)</option>
-                <option value="coil">Bit / bobine (%M)</option>
-                <option value="discrete">Entrée discrète (%I)</option>
-              </select>
-            </label>
-            <label>Format de la valeur
-              <select id="champ-format">
-                <option value="uint16">Entier 16 bits</option>
-                <option value="int16">Entier signé 16 bits</option>
-                <option value="float32">Réel 32 bits (%MF)</option>
-              </select>
-            </label>
-          </div>
-          <div class="deux-colonnes">
-            <label>Unit ID
-              <input id="champ-unit" type="number" min="0" max="255" value="1" required>
-            </label>
-            <label class="case">
-              <input type="checkbox" id="champ-swap"> Inverser les 2 mots (réel)
-            </label>
-          </div>
-        </details>
+        <!-- Message d'erreur éventuel (renseigné par app.js) -->
+        <p class="erreur" id="connexion-erreur" role="alert"></p>
 
-        <!-- Message d'erreur éventuel (rempli par app.js) -->
-        <p class="erreur" id="formulaire-erreur" role="alert"></p>
+        <button type="submit" class="bouton bouton-principal bouton-large">Se connecter</button>
 
-        <div class="actions">
-          <button type="submit" class="bouton bouton-principal">Enregistrer</button>
-          <button type="button" class="bouton" id="btn-annuler">Annuler</button>
-        </div>
-      </form>
-
-      <!-- La liste des variables est construite par app.js -->
-      <ul class="liste" id="liste"></ul>
-      <p class="vide" id="liste-vide" hidden></p>
-    </aside>
-
-    <!-- ============ COLONNE DE DROITE : LE RELEVÉ ET L'EXPORT ============ -->
-    <section class="paillasse" aria-labelledby="releve-nom">
-
-      <!-- En-tête du relevé : nom de la variable + grosse valeur actuelle -->
-      <div class="releve">
-        <div>
-          <h2 id="releve-nom">Aucune variable sélectionnée</h2>
-          <p class="detail" id="releve-detail"></p>
-          <!-- Affichée seulement si l'automate est muet ou n'a encore rien envoyé -->
-          <p class="etat-ligne" id="releve-etat" hidden></p>
-        </div>
-        <p class="valeur-bloc" aria-live="polite">
-          <span class="valeur" id="releve-valeur">-</span>
-          <span class="unite" id="releve-unite"></span>
-        </p>
+        <ul class="droits">
+          <li><strong>Administrateur</strong> ajoute, modifie et supprime les variables.</li>
+          <li><strong>Opérateur</strong> consulte les mesures et exporte l'historique.</li>
+        </ul>
       </div>
-
-      <!-- Choix de la période affichée sur le graphique -->
-      <div class="barre-periode">
-        <span class="detail">Période affichée</span>
-        <div class="periodes" role="group" aria-label="Période affichée">
-          <button type="button" class="periode actif" data-secondes="300">5 min</button>
-          <button type="button" class="periode" data-secondes="1800">30 min</button>
-          <button type="button" class="periode" data-secondes="7200">2 h</button>
-        </div>
-      </div>
-
-      <!-- Le graphique Chart.js sera dessiné dans ce canvas -->
-      <div class="graphique">
-        <canvas id="graphique" aria-label="Évolution de la variable dans le temps"></canvas>
-      </div>
-      <p class="detail" id="releve-heure"></p>
-
-      <!-- Export CSV -->
-      <form class="export" id="export-form">
-        <h3>Exporter l'historique en CSV</h3>
-        <div class="export-champs">
-          <label>Variable
-            <select id="export-variable"></select>
-          </label>
-          <label>Du
-            <input type="date" id="export-debut" required>
-          </label>
-          <label>Au
-            <input type="date" id="export-fin" required>
-          </label>
-          <button type="submit" class="bouton bouton-principal">Télécharger</button>
-        </div>
-        <p class="erreur" id="export-erreur" role="alert"></p>
-      </form>
-    </section>
+    </form>
   </main>
 
-  <!-- Chart.js : la bibliothèque qui dessine le graphique (chargée depuis internet) -->
+  <!-- =================================================================
+       APPLICATION : affichée uniquement après authentification
+       ================================================================= -->
+  <div id="application" hidden>
+
+    <!-- ============ BANDEAU DU HAUT ============ -->
+    <header class="bandeau">
+      <div class="marque">
+        <span class="marque-titre">Supervision process</span>
+        <span class="marque-ecole">UniLaSalle Amiens</span>
+      </div>
+
+      <div class="bandeau-droite">
+        <!-- Indicateur de disponibilité du backend (renseigné par app.js) -->
+        <div class="statut" id="statut" role="status">Connexion au backend...</div>
+
+        <!-- Utilisateur connecté, son rôle et le bouton de déconnexion -->
+        <div class="session">
+          <span class="session-nom" id="session-nom"></span>
+          <span class="role" id="session-role"></span>
+          <button type="button" class="bouton-discret" id="btn-deconnexion">Se déconnecter</button>
+        </div>
+      </div>
+    </header>
+    <div class="bande-securite"></div>
+
+    <main class="page">
+
+      <!-- ============ COLONNE DE GAUCHE : LES VARIABLES ============ -->
+      <aside class="feuille" aria-labelledby="titre-variables">
+        <div class="feuille-entete">
+          <h2 id="titre-variables">Variables surveillées</h2>
+          <!-- Réservé aux administrateurs : masqué pour les opérateurs -->
+          <button type="button" class="bouton bouton-signal" id="btn-nouvelle">Ajouter</button>
+        </div>
+
+        <!-- Onglets : automates réels / simulation.
+             Le classement dépend de l'adresse IP : 127.x.x.x ou localhost = simulation. -->
+        <div class="onglets" role="tablist" aria-label="Source des variables">
+          <button type="button" class="onglet actif" id="onglet-reel" role="tab" aria-selected="true">
+            Automate réel <span class="compte" id="compte-reel">0</span>
+          </button>
+          <button type="button" class="onglet" id="onglet-simulation" role="tab" aria-selected="false">
+            Simulation <span class="compte" id="compte-simulation">0</span>
+          </button>
+        </div>
+
+        <!-- Filtres : recherche par nom ou IP, et puces de filtrage par unité (°C, bar, ON / OFF...) -->
+        <div class="filtres">
+          <input type="search" id="recherche" placeholder="Rechercher une variable" aria-label="Rechercher une variable">
+          <div class="puces" id="puces-unites" role="group" aria-label="Filtrer par unité" hidden></div>
+        </div>
+
+        <!-- Formulaire d'ajout / de modification (masqué par défaut, réservé aux administrateurs) -->
+        <form id="formulaire" class="formulaire" hidden>
+          <h3 id="formulaire-titre">Nouvelle variable</h3>
+
+          <!-- Champ caché : identifiant de la variable en modification, vide en ajout -->
+          <input type="hidden" id="champ-id">
+
+          <label>Nom
+            <input id="champ-nom" required placeholder="Température four">
+          </label>
+          <label>Adresse IP de l'automate
+            <input id="champ-ip" required placeholder="192.168.1.10">
+          </label>
+          <div class="deux-colonnes">
+            <label>Registre à lire
+              <input id="champ-registre" type="number" min="0" required placeholder="100">
+            </label>
+            <label>Fréquence (secondes)
+              <input id="champ-frequence" type="number" min="1" value="5" required>
+            </label>
+          </div>
+          <div class="deux-colonnes">
+            <label>Diviseur
+              <input id="champ-diviseur" type="number" min="0.001" step="any" value="1" required>
+            </label>
+            <label>Unité affichée
+              <input id="champ-unite" maxlength="20" placeholder="°C">
+            </label>
+          </div>
+
+          <!-- Réglages techniques Modbus (repliés par défaut) -->
+          <details class="avance" id="formulaire-avance">
+            <summary>Réglages Modbus</summary>
+            <div class="deux-colonnes">
+              <label>Type d'objet Modbus
+                <select id="champ-type">
+                  <option value="holding">Registre de maintien (%MW)</option>
+                  <option value="input">Registre d'entrée (%IW)</option>
+                  <option value="coil">Bit / bobine (%M)</option>
+                  <option value="discrete">Entrée discrète (%I)</option>
+                </select>
+              </label>
+              <label>Format de la valeur
+                <select id="champ-format">
+                  <option value="uint16">Entier 16 bits</option>
+                  <option value="int16">Entier signé 16 bits</option>
+                  <option value="float32">Réel 32 bits (%MF)</option>
+                </select>
+              </label>
+            </div>
+            <div class="deux-colonnes">
+              <label>Unit ID
+                <input id="champ-unit" type="number" min="0" max="255" value="1" required>
+              </label>
+              <label class="case">
+                <input type="checkbox" id="champ-swap"> Inverser les 2 mots (réel)
+              </label>
+            </div>
+          </details>
+
+          <!-- Message d'erreur éventuel (renseigné par app.js) -->
+          <p class="erreur" id="formulaire-erreur" role="alert"></p>
+
+          <div class="actions">
+            <button type="submit" class="bouton bouton-principal">Enregistrer</button>
+            <button type="button" class="bouton" id="btn-annuler">Annuler</button>
+          </div>
+        </form>
+
+        <!-- Liste des variables (construite dynamiquement par app.js) -->
+        <ul class="liste" id="liste"></ul>
+        <p class="vide" id="liste-vide" hidden></p>
+      </aside>
+
+      <!-- ============ COLONNE DE DROITE : RELEVÉ ET EXPORT ============ -->
+      <section class="paillasse" aria-labelledby="releve-nom">
+
+        <!-- En-tête du relevé : nom de la variable et valeur courante -->
+        <div class="releve">
+          <div>
+            <h2 id="releve-nom">Aucune variable sélectionnée</h2>
+            <p class="detail" id="releve-detail"></p>
+            <!-- Affiché uniquement si l'automate est muet ou n'a encore rien transmis -->
+            <p class="etat-ligne" id="releve-etat" hidden></p>
+          </div>
+          <p class="valeur-bloc" aria-live="polite">
+            <span class="valeur" id="releve-valeur">-</span>
+            <span class="unite" id="releve-unite"></span>
+          </p>
+        </div>
+
+        <!-- Barre d'outils du graphique : période affichée, gel de l'affichage, export image -->
+        <div class="barre-outils">
+          <div class="barre-periode">
+            <span class="detail">Période affichée</span>
+            <div class="periodes" role="group" aria-label="Période affichée">
+              <button type="button" class="periode actif" data-secondes="300">5 min</button>
+              <button type="button" class="periode" data-secondes="1800">30 min</button>
+              <button type="button" class="periode" data-secondes="7200">2 h</button>
+            </div>
+          </div>
+          <div class="actions-graphique">
+            <button type="button" class="bouton-mini" id="btn-gel" aria-pressed="false">Geler l'affichage</button>
+            <button type="button" class="bouton-mini" id="btn-image">Enregistrer en image</button>
+          </div>
+        </div>
+
+        <!-- Zone de tracé du graphique Chart.js -->
+        <div class="graphique" id="cadre-graphique">
+          <canvas id="graphique" aria-label="Évolution de la variable dans le temps"></canvas>
+        </div>
+        <p class="detail" id="releve-heure"></p>
+
+        <!-- Minimum, maximum et moyenne de la période affichée (masqué pour les bits ON / OFF) -->
+        <dl class="stats" id="stats" hidden>
+          <div class="stat"><dt>Minimum</dt><dd id="stat-min">-</dd></div>
+          <div class="stat"><dt>Maximum</dt><dd id="stat-max">-</dd></div>
+          <div class="stat"><dt>Moyenne</dt><dd id="stat-moy">-</dd></div>
+          <div class="stat"><dt>Mesures</dt><dd id="stat-nb">-</dd></div>
+        </dl>
+
+        <!-- Export de l'historique au format CSV -->
+        <form class="export" id="export-form">
+          <h3>Exporter l'historique en CSV</h3>
+          <div class="export-champs">
+            <label>Variable
+              <select id="export-variable"></select>
+            </label>
+            <label>Du
+              <input type="date" id="export-debut" required>
+            </label>
+            <label>Au
+              <input type="date" id="export-fin" required>
+            </label>
+            <button type="submit" class="bouton bouton-principal">Télécharger</button>
+          </div>
+          <p class="erreur" id="export-erreur" role="alert"></p>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!-- Chart.js : bibliothèque de tracé des graphiques (chargée depuis un CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <!-- Notre code : doit être chargé EN DERNIER -->
+  <!-- Script de l'application : chargé après Chart.js -->
   <script src="js/app.js"></script>
 </body>
 </html>

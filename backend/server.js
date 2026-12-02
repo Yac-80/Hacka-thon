@@ -1,49 +1,81 @@
-// "path" aide à construire des chemins de fichiers valables sur Windows et Linux.
-const path = require('path');
+// =====================================================================
+// SERVEUR PRINCIPAL DU BACKEND (Node.js + Express)
+//
+// Rôle : exposer l'API REST utilisée par le site de supervision et démarrer
+// la collecte périodique des mesures auprès des automates (scheduler).
+//
+// Ordre de déclaration des routes (important) :
+//   1. /api/health          publique (contrôle de disponibilité)
+//   2. /api/login, /logout, /me   authentification
+//   3. barrière de sécurité : tout ce qui suit exige une session valide
+//   4. /api/variables, /api/export
+// =====================================================================
 
-// dotenv lit le fichier .env (à la racine du projet, donc ".." depuis backend)
-// et met ses valeurs dans process.env.
-// IMPORTANT : à faire avant d'importer db.js, qui a besoin de ces valeurs.
-require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+require('dotenv').config();
 
-const express = require('express'); // le framework du serveur web
-const cors = require('cors');       // autorise le frontend (autre port) à appeler l'API
-const pool = require('./db');       // la connexion à la base
-const variablesRouter = require('./routes/variables'); // les routes des variables
-const scheduler = require('./scheduler'); // collecte automatique des mesures
-const measuresRouter = require('./routes/measures'); // lecture des mesures + export CSV
+const express = require('express');
+const cors = require('cors');
 
-// On crée l'application Express.
+const pool = require('./pool'); // pool de connexions MariaDB (async / await)
+const auth = require('./auth');
+const scheduler = require('./scheduler');
+const authRoutes = require('./routes/auth');
+const variablesRoutes = require('./routes/variables');
+const exportRoutes = require('./routes/export');
+
 const app = express();
+const PORT = process.env.PORT || 3000;
 
-// Middleware : s'exécute avant chaque route.
-app.use(cors());          // autorise les appels depuis un autre site/port
-app.use(express.json());  // permet de lire le JSON reçu dans req.body
+// CORS : autorise le site (servi sur un autre port) à appeler l'API,
+// y compris avec l'en-tête Authorization.
+app.use(cors());
+// Lecture automatique des corps de requête au format JSON.
+app.use(express.json());
 
-// Route de test : vérifie que le serveur ET la base répondent.
+// ---------- 1. Route publique de contrôle ----------
+// Vérifie que le serveur répond et que la base de données est joignable.
 app.get('/api/health', async (req, res) => {
   try {
-    // Requête minimale : si elle marche, la base est joignable.
-    const [rows] = await pool.query('SELECT 1 AS ok');
-    res.json({ status: 'ok', db: rows[0].ok });
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok' });
   } catch (err) {
-    res.status(500).json({ status: 'error', message: err.message });
+    res.status(500).json({ status: 'erreur', error: err.message });
   }
 });
 
-// Toutes les routes de routes/variables.js sont préfixées par /api/variables.
-// Ex. : GET /api/variables, POST /api/variables, PUT /api/variables/3...
-app.use('/api/variables', variablesRouter);
+// ---------- 2. Authentification (publique : /api/login) ----------
+app.use('/api', authRoutes);
 
-// Routes des mesures : /api/variables/:id/measures et /api/export
-app.use('/api', measuresRouter);
+// ---------- 3. Barrière de sécurité ----------
+// Toute route déclarée après cette ligne exige une session valide (jeton Bearer).
+app.use('/api', auth.exigerConnexion);
 
-// Port d'écoute : lu dans .env s'il existe, sinon 3000.
-const PORT = process.env.BACKEND_PORT || 3000;
+// ---------- 4. Routes protégées ----------
+app.use('/api/variables', variablesRoutes);
+app.use('/api/export', exportRoutes);
 
-// On démarre le serveur et on affiche un message dans le terminal.
-app.listen(PORT, () => {
+// Route inconnue : réponse JSON plutôt que la page d'erreur HTML par défaut.
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'Route introuvable' });
+});
+
+// Gestionnaire d'erreurs global (ex. corps JSON mal formé).
+app.use((err, req, res, next) => {
+  const statut = err.status || 500;
+  res.status(statut).json({ error: statut === 400 ? 'Requête invalide' : err.message });
+});
+
+// ---------- Démarrage ----------
+app.listen(PORT, async () => {
   console.log(`Backend sur http://localhost:${PORT}`);
-  // Au démarrage, on lance la collecte des variables déjà en base.
+
+  // Création de la table des comptes et des comptes par défaut (premier démarrage uniquement).
+  try {
+    await auth.initialiser();
+  } catch (err) {
+    console.error('Erreur initialisation des comptes :', err.message);
+  }
+
+  // Démarrage de la collecte périodique des mesures.
   scheduler.reload().catch((err) => console.error('Erreur au démarrage de la collecte :', err.message));
 });
